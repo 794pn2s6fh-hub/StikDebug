@@ -15,13 +15,14 @@ enum AppFeature: String, CaseIterable, Identifiable {
     case processes
     case launchApps = "launchapps"
     case location
+    case serviceProbe = "serviceprobe"
     case settings
 
     var id: String {
         rawValue
     }
 
-    var title: LocalizedStringKey {
+    var title: String {
         switch self {
         case .home:
             return "JIT"
@@ -41,12 +42,14 @@ enum AppFeature: String, CaseIterable, Identifiable {
             return "Processes"
         case .location:
             return "Location"
+        case .serviceProbe:
+            return "IPC Service Probe"
         case .settings:
             return "Settings"
         }
     }
 
-    var detail: LocalizedStringKey {
+    var detail: String {
         switch self {
         case .home:
             return "Enable JIT for installed apps"
@@ -66,15 +69,19 @@ enum AppFeature: String, CaseIterable, Identifiable {
             return "Inspect running apps"
         case .location:
             return "Simulate GPS location"
+        case .serviceProbe:
+            return "Probe local Mach and paired-device RSD services"
         case .settings:
             return "Configure StikDebug"
         }
     }
 
-    var toolTitle: LocalizedStringKey {
+    var toolTitle: String {
         switch self {
         case .location:
             return "Location Simulation"
+        case .serviceProbe:
+            return "IPC Service Probe"
         default:
             return title
         }
@@ -100,6 +107,8 @@ enum AppFeature: String, CaseIterable, Identifiable {
             return "rectangle.stack.person.crop"
         case .location:
             return "location"
+        case .serviceProbe:
+            return "network"
         case .settings:
             return "gearshape.fill"
         }
@@ -126,6 +135,8 @@ enum AppFeature: String, CaseIterable, Identifiable {
             ProcessInspectorView()
         case .location:
             LocationSimulationView()
+        case .serviceProbe:
+            RSDServiceProbeView()
         case .settings:
             SettingsView()
         }
@@ -134,5 +145,5 @@ enum AppFeature: String, CaseIterable, Identifiable {
 
 extension AppFeature {
     static let mainTabs: [AppFeature] = [.home, .tools, .settings]
-    static let toolList: [AppFeature] = [.launchApps, .scripts, .console, .deviceInfo, .profiles, .processes, .location]
+    static let toolList: [AppFeature] = [.launchApps, .scripts, .console, .deviceInfo, .profiles, .processes, .location, .serviceProbe]
 }
