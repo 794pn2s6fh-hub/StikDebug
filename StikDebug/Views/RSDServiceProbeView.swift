@@ -6,6 +6,7 @@ import idevice
 struct RSDServiceProbeView: View {
     @State private var isRunning = false
     @State private var statuses: [String: String] = [:]
+    @State private var probeLogs: [IPCProbeLogEntry] = []
 
     var body: some View {
         NavigationStack {
@@ -30,6 +31,51 @@ struct RSDServiceProbeView: View {
                     .disabled(isRunning)
                 } header: {
                     Text("Actions")
+                }
+
+                Section {
+                    HStack {
+                        Text("Live output from Try, Probe All Seven, and the RSD catalog dump.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        if !probeLogs.isEmpty {
+                            Button("Clear", role: .destructive) {
+                                probeLogs.removeAll()
+                            }
+                            .font(.footnote)
+                        }
+                    }
+
+                    if probeLogs.isEmpty {
+                        Text("No probe logs yet. Run a test above to see each step and its result here.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 4)
+                    } else {
+                        ForEach(probeLogs) { entry in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(entry.timestamp.formatted(date: .omitted, time: .standard))
+                                        .font(.system(.caption2, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    if entry.isWarning {
+                                        Text("WARNING")
+                                            .font(.system(.caption2, design: .monospaced).weight(.semibold))
+                                            .foregroundStyle(.orange)
+                                    }
+                                }
+                                Text(entry.message)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(.vertical, 3)
+                        }
+                    }
+                } header: {
+                    Text("Probe Logs")
                 }
 
                 Section("Services") {
@@ -87,13 +133,24 @@ struct RSDServiceProbeView: View {
     private func dumpRemoteCatalog() {
         guard !isRunning else { return }
         isRunning = true
-        LogManager.shared.addInfoLog("[IPC Probe] Dumping paired-device RSD service catalog")
+        record("[IPC Probe] Requesting paired-device RSD service catalog.")
 
         IPCProbeRunner.queue.async {
             let lines = IPCProbeRunner.dumpRemoteCatalog()
-            lines.forEach { LogManager.shared.addInfoLog($0) }
+            lines.forEach { self.record($0, warning: $0.localizedCaseInsensitiveContains("failed")) }
+            self.record("[IPC Probe] RSD catalog dump finished.")
             DispatchQueue.main.async {
                 isRunning = false
+            }
+        }
+    }
+
+    private func record(_ line: String, warning: Bool = false) {
+        let entry = IPCProbeLogEntry(message: line, isWarning: warning)
+        DispatchQueue.main.async {
+            probeLogs.insert(entry, at: 0)
+            if probeLogs.count > 300 {
+                probeLogs.removeLast(probeLogs.count - 300)
             }
         }
     }
@@ -101,6 +158,7 @@ struct RSDServiceProbeView: View {
     private func runProbe(for targets: [IPCProbeTarget]) {
         guard !isRunning else { return }
         isRunning = true
+        record("[IPC Probe] Starting probe for \(targets.count) service group(s).")
         for target in targets {
             statuses[target.id] = "Running…"
         }
@@ -108,13 +166,9 @@ struct RSDServiceProbeView: View {
         IPCProbeRunner.queue.async {
             let reports = IPCProbeRunner.probe(targets)
             for report in reports {
-                LogManager.shared.addInfoLog("[IPC Probe] ===== \(report.target.title) =====")
+                self.record("[IPC Probe] ===== \(report.target.title) =====")
                 report.lines.forEach { line in
-                    if line.localizedCaseInsensitiveContains("failed") || line.localizedCaseInsensitiveContains("error") {
-                        LogManager.shared.addWarningLog(line)
-                    } else {
-                        LogManager.shared.addInfoLog(line)
-                    }
+                    self.record(line, warning: line.localizedCaseInsensitiveContains("failed") || line.localizedCaseInsensitiveContains("error"))
                 }
                 let machMatches = report.lines.filter { $0.contains("MACH LOOKUP OK:") }.count
                 let advertised = report.lines.filter { $0.contains("RSD ADVERTISED:") }.count
@@ -125,11 +179,19 @@ struct RSDServiceProbeView: View {
                 }
             }
 
+            self.record("[IPC Probe] Probe run finished.")
             DispatchQueue.main.async {
                 isRunning = false
             }
         }
     }
+}
+
+private struct IPCProbeLogEntry: Identifiable {
+    let id = UUID()
+    let timestamp = Date()
+    let message: String
+    let isWarning: Bool
 }
 
 private struct IPCProbeTarget: Identifiable, CaseIterable {
